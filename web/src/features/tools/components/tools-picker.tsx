@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -19,7 +20,15 @@ import {
 import type { AgentCapabilities } from "@/features/agents/hooks/use-agent-capabilities";
 import type { ApiToolServer } from "@/lib/api/types";
 import type { ToolServersView } from "../hooks/use-tool-servers";
-import { MAX_ATTACHED, nameOf, offeredFor, THREAD_TOOLS_URI, withServer } from "../lib/servers";
+import { presetChoice, TOOL_PRESETS } from "../lib/presets";
+import {
+  MAX_ATTACHED,
+  nameOf,
+  offeredFor,
+  sameSet,
+  THREAD_TOOLS_URI,
+  withServer,
+} from "../lib/servers";
 import { attachable, isOwn, standing } from "../lib/user-servers";
 import { ServerIcon } from "./server-icon";
 
@@ -39,11 +48,13 @@ type Props = {
 };
 
 /**
- * The tools picker, in the composer's toolbar: a plug icon button, "Tools", that opens a menu of the servers
- * the deployment offers for this agent (icon, name, what it is for, a check on the attached ones),
- * and the attached ones as chips beside it, each with a button that takes it off. Where the choice
- * goes is the caller's: a new chat keeps it for the run that creates the thread (`vymalo.tools`),
- * an open thread sends it at once (`PUT /api/threads/{id}/tools`).
+ * The tools picker, in the composer's toolbar: a plug icon button, "Tools", that opens a menu of the
+ * named bundles of E3-T3 and then the servers the deployment offers for this agent (icon, name,
+ * what it is for, a check on the attached ones), and the attached ones as chips beside it, each with
+ * a button that takes it off. A bundle replaces the whole choice with only the servers that are
+ * listed, allowed for this agent and ready to attach. Where the choice goes is the caller's: a new
+ * chat keeps it for the run that creates the thread (`vymalo.tools`), an open thread sends it at
+ * once (`PUT /api/threads/{id}/tools`).
  *
  * Nothing is drawn when the deployment offers nothing for the agent and nothing is attached, and
  * when the list is not for this person (their roles hold no `thread.write`): a screen that has no
@@ -99,6 +110,49 @@ export function ToolsPicker({
           side="top"
           className="max-h-(--radix-dropdown-menu-content-available-height) w-[min(23.75rem,calc(100vw-1rem))] overflow-y-auto p-1.5"
         >
+          <DropdownMenuGroup>
+            <DropdownMenuLabel aria-hidden="true">Tool presets</DropdownMenuLabel>
+            {TOOL_PRESETS.map((preset) => {
+              const choice = presetChoice(preset, view.servers, agentId);
+              const applied = choice.ids.length > 0 && sameSet(chosen, choice.ids);
+              const notOffered = [...choice.missing, ...choice.unavailable];
+              return (
+                <DropdownMenuItem
+                  key={preset.id}
+                  data-slot="tool-preset"
+                  data-preset={preset.id}
+                  textValue={preset.label}
+                  disabled={busy || choice.ids.length === 0}
+                  onSelect={(event) => {
+                    // a preset is one choice from a set, not a menu-closing navigation
+                    event.preventDefault();
+                    if (choice.ids.length > 0) onChange(choice.ids);
+                  }}
+                >
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex items-center gap-1.5 text-sm leading-5 font-medium">
+                      {preset.label}
+                      {applied ? (
+                        <Badge variant="secondary" data-slot="preset-applied">
+                          Applied
+                        </Badge>
+                      ) : null}
+                    </span>
+                    <span className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+                      {preset.description}
+                    </span>
+                    {notOffered.length > 0 ? (
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        Not offered here:{" "}
+                        {notOffered.map((id) => nameOf(view.servers, id)).join(", ")}
+                      </span>
+                    ) : null}
+                  </span>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuLabel aria-hidden="true">Tools for this chat</DropdownMenuLabel>
           {offered.length === 0 ? (
             <p className="px-2.5 py-1.5 text-xs leading-4 text-muted-foreground">

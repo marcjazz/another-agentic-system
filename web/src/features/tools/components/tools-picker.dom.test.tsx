@@ -24,6 +24,8 @@ const servers: ApiToolServer[] = [
   { id: "docs", name: "Team docs", icon: "https://tracker.example/docs.png" },
 ];
 
+const context7: ApiToolServer = { id: "context7", name: "Context7" };
+
 const view = (over: Partial<ToolServersView> = {}): ToolServersView => ({
   servers,
   loading: false,
@@ -111,6 +113,47 @@ describe("ToolsPicker", () => {
     expect(onChange).toHaveBeenLastCalledWith(["docs"]);
   });
 
+  it("offers the four bundles and a bundle replaces the whole choice without closing the menu", async () => {
+    const { onChange } = renderPicker({ view: view({ servers: [...servers, context7] }) });
+    const menu = await open();
+    const presets = within(menu)
+      .getAllByRole("menuitem")
+      .filter((item) => item.getAttribute("data-slot") === "tool-preset");
+    expect(presets.map((item) => item.getAttribute("data-preset"))).toEqual([
+      "app-builder-full",
+      "backend-schema",
+      "flutter-ui",
+      "ops-read-only",
+    ]);
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Backend & Schema/ }));
+    expect(onChange).toHaveBeenLastCalledWith(["context7", "websearch"]);
+    expect(screen.queryByRole("menu")).not.toBeNull();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Flutter UI/ }));
+    expect(onChange).toHaveBeenLastCalledWith(["context7"]);
+  });
+
+  it("says what a bundle is missing and disables one that can attach nothing", async () => {
+    renderPicker({ view: view({ servers: [...servers, context7] }) });
+    const menu = await open();
+    const ops = within(menu).getByRole("menuitem", { name: /Ops Read-Only/ });
+    expect(ops.textContent).toContain("Not offered here: factory-mcp");
+    expect(ops.hasAttribute("data-disabled")).toBe(true);
+    const full = within(menu).getByRole("menuitem", { name: /App Builder Full/ });
+    expect(full.textContent).toContain("Not offered here: factory-mcp");
+    expect(full.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("marks the bundle that is already the whole choice", async () => {
+    renderPicker({
+      view: view({ servers: [...servers, context7] }),
+      chosen: ["context7", "websearch"],
+    });
+    const menu = await open();
+    const backend = within(menu).getByRole("menuitem", { name: /Backend & Schema/ });
+    expect(within(backend).getByText("Applied")).toBeTruthy();
+  });
+
   it("keeps the chip of a server that is no longer offered, by its id, so that it can be taken off", () => {
     const { onChange } = renderPicker({ chosen: ["retired"] });
     expect(screen.getByRole("listitem").textContent).toBe("retired");
@@ -145,6 +188,11 @@ describe("ToolsPicker", () => {
     const menu = await open();
     for (const i of within(menu).getAllByRole("menuitemcheckbox")) {
       expect(i.hasAttribute("data-disabled")).toBe(true);
+    }
+    for (const i of within(menu).getAllByRole("menuitem")) {
+      if (i.getAttribute("data-slot") === "tool-preset") {
+        expect(i.hasAttribute("data-disabled")).toBe(true);
+      }
     }
     expect(
       (screen.getByRole("button", { name: "Remove Web search" }) as HTMLButtonElement).disabled,
