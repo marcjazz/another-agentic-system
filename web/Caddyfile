@@ -55,8 +55,9 @@
 		file_server
 	}
 
-	# A thread and a share link are one exported page each, which reads the id or the token from the address (ADR 0047): any
-	# `/threads/<id>` is the shell `/threads/_`, its HTML and the data Next fetches for it when the app navigates there.
+	# A thread, a share link and a factory project are one exported page each, which reads the id or the token from the
+	# address (ADR 0047): any `/threads/<id>`, `/s/<token>` or `/projects/<id>` is that shell, its HTML and the data Next
+	# fetches for it when the app navigates there.
 	@thread path_regexp ^/threads/[^/.]+$
 	rewrite @thread /threads/_.html
 	@threadData path_regexp ^/threads/[^/.]+\.txt$
@@ -69,6 +70,15 @@
 	rewrite @shareData /s/_.txt
 	@shareSegment path_regexp ^/s/[^/.]+/([^/]+\.txt)$
 	rewrite @shareSegment /s/_/{re.shareSegment.1}
+
+	# A factory project's board is one exported page, `/projects/_`: its HTML, the data Next fetches
+	# for it and the per-segment files are the same for every `/projects/<id>` (E5-T4).
+	@project path_regexp ^/projects/[^/.]+$
+	rewrite @project /projects/_.html
+	@projectData path_regexp ^/projects/[^/.]+\.txt$
+	rewrite @projectData /projects/_.txt
+	@projectSegment path_regexp ^/projects/[^/.]+/([^/]+\.txt)$
+	rewrite @projectSegment /projects/_/{re.projectSegment.1}
 
 	try_files {path} {path}.html {path}/index.html
 	file_server

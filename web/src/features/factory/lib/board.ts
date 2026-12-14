@@ -15,7 +15,13 @@
 
 import { OWN_CATALOG, UI_CATALOG_PROP } from "@/features/chat/lib/a2ui/catalog";
 import { authenticatedFetch } from "@/lib/auth/fetch";
-import type { BoardCard, Project, StorePreflight } from "@/lib/board/sdk";
+import type {
+  BoardCard,
+  BoardColumn,
+  PatchCardInput,
+  Project,
+  StorePreflight,
+} from "@/lib/board/sdk";
 import { FactoryBoardSdkClient } from "@/lib/board/sdk";
 import { apiOrigin, boardBasePath, boardOrigin } from "@/lib/runtime-config";
 import {
@@ -28,6 +34,11 @@ import {
 } from "./gate";
 
 export type { BoardCard, Project, StorePreflight };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A board id in an address is a UUID; the static shell reads an id from the address on the client. */
+export const isBoardId = (value: string): boolean => UUID.test(value);
 
 const withCredentials: typeof fetch = (input, init) =>
   globalThis.fetch(input, { ...init, credentials: "include" });
@@ -105,6 +116,50 @@ export async function kickoff(
     { headers, signal },
   );
   return { project, preflight, card };
+}
+
+/** The project of a board address and its cards only, read again for each poll of the board. */
+export async function projectBoard(
+  client: FactoryBoardSdkClient,
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<{ project: Project; cards: BoardCard[] }> {
+  if (!isBoardId(projectId)) throw new Error("the project id in the address is not a board id");
+  const project = await client.projects.get(projectId, { signal });
+  const all = await client.boardCards.list({ signal });
+  return { project, cards: all.filter((card) => card.projectId === projectId) };
+}
+
+/** Persist a card's chosen agent or tool preset (ADR 0073); a board write stays idempotent. */
+export async function patchCard(
+  client: FactoryBoardSdkClient,
+  cardId: string,
+  patch: Omit<PatchCardInput, "id">,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<BoardCard> {
+  if (!isBoardId(cardId)) throw new Error("the card id is not a board id");
+  return client.procedures.updateCard(
+    { args: { id: cardId, ...patch } },
+    { headers: { "Idempotency-Key": idempotencyKey }, signal },
+  );
+}
+
+/** Move a card to another column at a position, with the same replay-safe write as a patch. */
+export async function moveCard(
+  client: FactoryBoardSdkClient,
+  cardId: string,
+  column: BoardColumn,
+  position: number,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<BoardCard> {
+  if (!isBoardId(cardId)) throw new Error("the card id is not a board id");
+  if (!Number.isInteger(position) || position < 0) throw new Error("a card position is a count");
+  return client.procedures.moveCard(
+    { args: { id: cardId, column, position } },
+    { headers: { "Idempotency-Key": idempotencyKey }, signal },
+  );
 }
 
 /**

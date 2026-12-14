@@ -38,7 +38,7 @@ describe("the static server", () => {
     );
   });
 
-  it("answers any thread and any share link with its shell, and every other address with itself", () => {
+  it("answers any thread, share link and project with its shell, and every other address with itself", () => {
     const cases: Array<[string, string]> = [
       ["/threads/0199c0de-0000-7000-8000-000000000001", "/threads/_.html"],
       ["/threads/0199c0de-0000-7000-8000-000000000001.txt", "/threads/_.txt"],
@@ -48,6 +48,13 @@ describe("the static server", () => {
       ],
       ["/s/abcDEF_123-x", "/s/_.html"],
       ["/s/abcDEF_123-x.txt", "/s/_.txt"],
+      ["/s/abcDEF_123-x/__next.share.__PAGE__.txt", "/s/_/__next.share.__PAGE__.txt"],
+      ["/projects/0199c0de-0000-7000-8000-000000000001", "/projects/_.html"],
+      ["/projects/0199c0de-0000-7000-8000-000000000001.txt", "/projects/_.txt"],
+      [
+        "/projects/0199c0de-0000-7000-8000-000000000001/__next.projects.$d$id.__PAGE__.txt",
+        "/projects/_/__next.projects.$d$id.__PAGE__.txt",
+      ],
       ["/", "/"],
       ["/auth/callback", "/auth/callback"],
       // the usage page is one exported file of its own, `usage.html`: `try_files` finds it, no shell

@@ -1,6 +1,7 @@
-//! The static export has one page per kind of address, `/threads/_` and `/s/_`, which the web image's server answers for any
-//! `/threads/<id>` and `/s/<token>` (`web/Caddyfile`, `web/src/lib/static-routes.ts`). Tauri falls back to `index.html` for an
-//! asset it does not have, so the app maps the same addresses to the same files itself, around the embedded assets.
+//! The static export has one page per kind of address, `/threads/_`, `/s/_` and `/projects/_`, which the web image's server
+//! answers for any `/threads/<id>`, `/s/<token>` and `/projects/<id>` (`web/Caddyfile`, `web/src/lib/static-routes.ts`).
+//! Tauri falls back to `index.html` for an asset it does not have, so the app maps the same addresses to the same files
+//! itself, around the embedded assets.
 //!
 //! Only what Tauri asks after the bare path is mapped: `<path>.html` (so that the answer is an `.html` asset and gets Tauri's
 //! content security policy with the page's hashes), `<path>.txt` and the per-segment `<path>/__next.*.txt` (the data Next
@@ -11,9 +12,13 @@ use std::borrow::Cow;
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::{App, Assets, Runtime};
 
-/// The file of the export that answers `key`, when `key` is an address of a thread or a share link.
+/// The file of the export that answers `key`, when `key` is an address of a thread, a share link or a project.
 pub(crate) fn shell_of(key: &str) -> Option<String> {
-    for (prefix, shell) in [("/threads/", "/threads/_"), ("/s/", "/s/_")] {
+    for (prefix, shell) in [
+        ("/threads/", "/threads/_"),
+        ("/s/", "/s/_"),
+        ("/projects/", "/projects/_"),
+    ] {
         let Some(rest) = key.strip_prefix(prefix) else {
             continue;
         };
@@ -23,7 +28,7 @@ pub(crate) fn shell_of(key: &str) -> Option<String> {
         };
         let id_ok = |id: &str| !id.is_empty() && id != "_" && !id.contains('.');
         match tail {
-            // `/threads/<id>.html`, `/threads/<id>.txt`
+            // `<address>/<id>.html`, `<address>/<id>.txt`
             None => {
                 for ext in [".html", ".txt"] {
                     if let Some(id) = segment.strip_suffix(ext)
@@ -33,7 +38,7 @@ pub(crate) fn shell_of(key: &str) -> Option<String> {
                     }
                 }
             }
-            // `/threads/<id>/__next.….txt`
+            // `<address>/<id>/__next.….txt`
             Some(file)
                 if id_ok(segment)
                     && !file.contains('/')
@@ -52,7 +57,7 @@ fn mapped(key: &AssetKey) -> AssetKey {
     shell_of(key.as_ref()).map_or_else(|| AssetKey::from(key.as_ref()), AssetKey::from)
 }
 
-/// The embedded assets, with the addresses of threads and share links mapped to their shells.
+/// The embedded assets, with the addresses of threads, share links and projects mapped to their shells.
 pub(crate) struct Shells<R: Runtime> {
     inner: Box<dyn Assets<R>>,
 }
@@ -106,7 +111,7 @@ mod tests {
     use super::shell_of;
 
     #[test]
-    fn a_thread_and_a_share_link_are_their_shells() {
+    fn a_thread_a_share_link_and_a_project_are_their_shells() {
         let id = "/threads/0199c0de-0000-7000-8000-000000000001";
         assert_eq!(
             shell_of(&format!("{id}.html")).as_deref(),
@@ -122,6 +127,20 @@ mod tests {
         );
         assert_eq!(shell_of("/s/abc_DEF-1.html").as_deref(), Some("/s/_.html"));
         assert_eq!(shell_of("/s/abc_DEF-1.txt").as_deref(), Some("/s/_.txt"));
+
+        let project = "/projects/0199c0de-0000-7000-8000-000000000001";
+        assert_eq!(
+            shell_of(&format!("{project}.html")).as_deref(),
+            Some("/projects/_.html")
+        );
+        assert_eq!(
+            shell_of(&format!("{project}.txt")).as_deref(),
+            Some("/projects/_.txt")
+        );
+        assert_eq!(
+            shell_of(&format!("{project}/__next.projects.$d$id.__PAGE__.txt")).as_deref(),
+            Some("/projects/_/__next.projects.$d$id.__PAGE__.txt")
+        );
     }
 
     #[test]
@@ -134,6 +153,10 @@ mod tests {
             "/threads/a/../config.json",
             "/threads/a/x.js",
             "/s/",
+            "/projects/_.html",
+            "/projects/.html",
+            "/projects/a/b/c.txt",
+            "/projects/a/../config.json",
             "/auth/callback.html",
             "/_next/static/chunks/a.js",
         ] {
